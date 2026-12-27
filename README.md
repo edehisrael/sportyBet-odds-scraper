@@ -1,6 +1,6 @@
 # SportyBet Odds Scraper
 
-Apify Actor that reads SportyBet (Nigeria) football odds for the eleven markets
+Apify Actor that reads SportyBet (Nigeria) football odds for the markets
 ParlayHux prices, and hands them back keyed to the fixtures it was asked about.
 
 The caller supplies fixtures the way ParlayHux holds them — team names, kickoff,
@@ -98,16 +98,24 @@ inside them (`"Over 2.5"`), while the ids do not move.
 | `btts` | `29` (GG/NG) | outcomes 74/76 |
 | `over_under_goals` | `18` | line from `total=` |
 | `team_total_goals` | `19` home, `20` away | line from `total=` |
-| `goal_range` | `548` (Multigoals) | outcome 1736 (`2-4`) |
-| `win_either_half` | `50` home, `51` away | Yes side only |
+| `goal_range` | `548` (Multigoals) | 1-3, 1-4, 2-3, 2-4, 2-5, 3-4, 3-5, 3-6 |
+| `win_either_half` | `50` home, `51` away | outcomes 74/76 |
+| `win_both_halves` | `48` home, `49` away | outcomes 74/76 |
+| `score_both_halves` | `56` home, `57` away | outcomes 74/76 |
+| `half_time_full_time` | `47` | outcomes 418-434, even ids |
+| `handicap` | `16` | line from `hcp=`, outcomes 1714/1715 |
 | `first_half_result` | `60` | outcomes 1/2/3 |
 | `first_half_over_under` | `68` | line from `total=` |
 | `first_half_team_total` | `69` home, `70` away | line from `total=` |
+| `second_half_result` | `83` | outcomes 1/2/3 |
+| `second_half_over_under` | `90` | line from `total=` |
+| `second_half_team_total` | `91` home, `92` away | line from `total=` |
 | `corners_over_under` | `166` | line from `total=` |
 | `team_total_corners` | `900300` home, `900301` away | line from `total=`, outcomes 30/31 |
 | `most_corners` | `162` (Corners - 1X2) | outcomes 1/2/3, three-way |
+| `corner_handicap` | `165` | line from `hcp=`, outcomes 1714/1715 |
 
-Three of those are worth explaining:
+Some of those are worth explaining:
 
 - **Team corners** are SportyBet's own markets rather than Sportradar's. They
   sit in a `900000+` id range and number their over/under outcomes `30`/`31`,
@@ -119,14 +127,16 @@ Three of those are worth explaining:
   actually labels "Goal Range" (25). Market 25 partitions goals into
   0-1/2-3/4-6/7+, which does not contain the 2-4 band we price; 548 quotes
   every band.
-- **Win either half** is two separate yes/no markets. Only the Yes side maps.
-  Taking a No as the other team's Yes would be wrong — both teams can fail to
-  win a half.
+- **Win either half**, win both halves and score in both halves are two separate
+  yes/no markets each. A No maps to that team's own `home_no`/`away_no`, never to
+  the other team's Yes — both teams can fail to win a half.
+- **Handicaps** carry the home side's line in `hcp=`. A quote's `line` is always
+  the line of the side it names, so away's is the opposite sign.
 
 Whole-number totals lines (`total=2` alongside `total=2.5`) are kept: they push
 rather than lose, and the backend grades a push.
 
-A top-flight fixture yields ~85 quotes across all eleven markets. Lower
+A top-flight fixture yields quotes across every market. Lower
 divisions carry fewer markets — corners in particular are top-league only — and
 the row's `markets_covered` count makes a thin fixture obvious at a glance.
 

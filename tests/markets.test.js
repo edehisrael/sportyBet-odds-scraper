@@ -100,15 +100,15 @@ test('first-half markets map to their own markets', () => {
   );
 });
 
-test('win either half takes only the Yes side of each team market', () => {
+test('a yes/no market about one team keeps each side with that team', () => {
   const home = mapMarket({ id: '50', status: 0, outcomes: [outcome('74', '1.19'), outcome('76', '4.25')] });
   const away = mapMarket({ id: '51', status: 0, outcomes: [outcome('74', '3.10'), outcome('76', '1.33')] });
 
-  assert.deepEqual(home.map((quote) => quote.selection), [SELECTION.HOME]);
-  assert.deepEqual(away.map((quote) => quote.selection), [SELECTION.AWAY]);
+  assert.deepEqual(home.map((quote) => quote.selection), [SELECTION.HOME, SELECTION.HOME_NO]);
+  assert.deepEqual(away.map((quote) => quote.selection), [SELECTION.AWAY, SELECTION.AWAY_NO]);
 });
 
-test('goal range takes only the 2-4 band from Multigoals', () => {
+test('goal range takes only the bands we offer from Multigoals', () => {
   const quotes = mapMarket({
     id: '548',
     status: 0,
@@ -122,7 +122,7 @@ test('goal range takes only the 2-4 band from Multigoals', () => {
 
   assert.deepEqual(
     quotes.map((quote) => [quote.selection, quote.price]),
-    [[SELECTION.GOALS_2_4, 1.4]],
+    [[SELECTION.GOALS_2_4, 1.4], [SELECTION.GOALS_3_5, 1.44]],
   );
 });
 
@@ -176,10 +176,42 @@ test('corners 1X2 maps all three sides from market 162', () => {
 });
 
 test('markets we do not price are dropped', () => {
-  // 16 is an Asian handicap, 41 a correct score: both are live markets we have
-  // no selection vocabulary for.
-  assert.deepEqual(mapMarket({ id: '16', status: 0, specifier: 'hcp=-1.5', outcomes: [outcome('1714', '1.90')] }), []);
+  // 41 is a correct score: a live market we have no selection vocabulary for.
   assert.deepEqual(mapMarket({ id: '41', status: 0, specifier: 'score=0:0', outcomes: [outcome('1', '9.0')] }), []);
+});
+
+test('a handicap line belongs to the side that holds it', () => {
+  for (const [id, market] of [['16', MARKET.HANDICAP], ['165', MARKET.CORNER_HANDICAP]]) {
+    const quotes = mapMarket({
+      id, status: 0, specifier: 'hcp=-1.5', outcomes: [outcome('1714', '4.60'), outcome('1715', '1.16')],
+    });
+    assert.deepEqual(
+      quotes.map((quote) => [quote.market, quote.selection, quote.line, quote.price]),
+      [[market, SELECTION.HOME, -1.5, 4.6], [market, SELECTION.AWAY, 1.5, 1.16]],
+    );
+  }
+});
+
+test('half-time/full-time maps all nine results', () => {
+  const ids = ['418', '420', '422', '424', '426', '428', '430', '432', '434'];
+  const quotes = mapMarket({ id: '47', status: 0, outcomes: ids.map((id) => outcome(id, '5.00')) });
+  assert.deepEqual(quotes.map((quote) => quote.selection), [
+    'home_home', 'home_draw', 'home_away',
+    'draw_home', 'draw_draw', 'draw_away',
+    'away_home', 'away_draw', 'away_away',
+  ]);
+});
+
+test('second-half markets map to their own markets', () => {
+  const quote = (id, specifier, outcomeId) => (
+    mapMarket({ id, status: 0, specifier, outcomes: [outcome(outcomeId, '1.90')] })[0]
+  );
+  assert.equal(quote('83', '', '2').market, MARKET.SECOND_HALF_RESULT);
+  assert.equal(quote('90', 'total=1.5', '13').market, MARKET.SECOND_HALF_OVER_UNDER);
+  assert.equal(quote('91', 'total=0.5', '12').selection, SELECTION.HOME_OVER);
+  assert.equal(quote('92', 'total=0.5', '12').selection, SELECTION.AWAY_OVER);
+  assert.equal(quote('49', '', '76').market, MARKET.WIN_BOTH_HALVES);
+  assert.equal(quote('56', '', '74').market, MARKET.SCORE_BOTH_HALVES);
 });
 
 test('a lined market with no total specifier is dropped rather than given a null line', () => {

@@ -8,8 +8,8 @@
  * ("Over 2.5"), while the ids do not move.
  *
  * The line lives in the market's `specifier`, a pipe-delimited key=value string
- * ("total=2.5", "hcp=-1.5", "goalnr=1|type=prematch"). Only `total` matters
- * here; every market we take is either lineless or a totals line.
+ * ("total=2.5", "hcp=-1.5", "goalnr=1|type=prematch"). Every market we take is
+ * lineless, a `total` line or an `hcp` handicap.
  */
 
 // -- our vocabulary, mirroring backend app/domain/enums.py --------------
@@ -27,6 +27,14 @@ export const MARKET = Object.freeze({
   CORNERS_OVER_UNDER: 'corners_over_under',
   TEAM_TOTAL_CORNERS: 'team_total_corners',
   MOST_CORNERS: 'most_corners',
+  SECOND_HALF_RESULT: 'second_half_result',
+  SECOND_HALF_OVER_UNDER: 'second_half_over_under',
+  SECOND_HALF_TEAM_TOTAL: 'second_half_team_total',
+  SCORE_BOTH_HALVES: 'score_both_halves',
+  WIN_BOTH_HALVES: 'win_both_halves',
+  HALF_TIME_FULL_TIME: 'half_time_full_time',
+  HANDICAP: 'handicap',
+  CORNER_HANDICAP: 'corner_handicap',
 });
 
 export const SELECTION = Object.freeze({
@@ -44,7 +52,25 @@ export const SELECTION = Object.freeze({
   HOME_UNDER: 'home_under',
   AWAY_OVER: 'away_over',
   AWAY_UNDER: 'away_under',
+  GOALS_1_3: 'goals_1_3',
+  GOALS_1_4: 'goals_1_4',
+  GOALS_2_3: 'goals_2_3',
   GOALS_2_4: 'goals_2_4',
+  GOALS_2_5: 'goals_2_5',
+  GOALS_3_4: 'goals_3_4',
+  GOALS_3_5: 'goals_3_5',
+  GOALS_3_6: 'goals_3_6',
+  HOME_NO: 'home_no',
+  AWAY_NO: 'away_no',
+  HOME_HOME: 'home_home',
+  HOME_DRAW: 'home_draw',
+  HOME_AWAY: 'home_away',
+  DRAW_HOME: 'draw_home',
+  DRAW_DRAW: 'draw_draw',
+  DRAW_AWAY: 'draw_away',
+  AWAY_HOME: 'away_home',
+  AWAY_DRAW: 'away_draw',
+  AWAY_AWAY: 'away_away',
 });
 
 // Sportradar outcome ids reused across every 1X2-shaped market.
@@ -52,13 +78,17 @@ const RESULT_OUTCOMES = { 1: SELECTION.HOME, 2: SELECTION.DRAW, 3: SELECTION.AWA
 // ...and across every over/under-shaped market.
 const TOTALS_OUTCOMES = { 12: SELECTION.OVER, 13: SELECTION.UNDER };
 const YES_NO_OUTCOMES = { 74: SELECTION.YES, 76: SELECTION.NO };
+// A yes/no market about one team. Each team has its own market id.
+const HOME_YES_NO_OUTCOMES = { 74: SELECTION.HOME, 76: SELECTION.HOME_NO };
+const AWAY_YES_NO_OUTCOMES = { 74: SELECTION.AWAY, 76: SELECTION.AWAY_NO };
+const HANDICAP_OUTCOMES = { 1714: SELECTION.HOME, 1715: SELECTION.AWAY };
 
 /**
  * One SportyBet market id -> one of our markets.
  *
- * `lined: true` means a row is only usable with a `total=` specifier, so a
- * variant of the market carrying some other specifier is dropped rather than
- * emitted with a null line that would collide with every other variant.
+ * `line` names the specifier that carries the line, so a variant of the market
+ * carrying some other specifier is dropped rather than emitted with a null line
+ * that would collide with every other variant.
  *
  * `outcomes` maps Sportradar outcome id -> our selection.
  */
@@ -70,15 +100,15 @@ export const MARKET_MAP = Object.freeze({
     outcomes: { 9: SELECTION.HOME_OR_DRAW, 10: SELECTION.HOME_OR_AWAY, 11: SELECTION.DRAW_OR_AWAY },
   },
   29: { market: MARKET.BTTS, outcomes: YES_NO_OUTCOMES },
-  18: { market: MARKET.OVER_UNDER_GOALS, lined: true, outcomes: TOTALS_OUTCOMES },
+  18: { market: MARKET.OVER_UNDER_GOALS, line: 'total', outcomes: TOTALS_OUTCOMES },
   19: {
     market: MARKET.TEAM_TOTAL_GOALS,
-    lined: true,
+    line: 'total',
     outcomes: { 12: SELECTION.HOME_OVER, 13: SELECTION.HOME_UNDER },
   },
   20: {
     market: MARKET.TEAM_TOTAL_GOALS,
-    lined: true,
+    line: 'total',
     outcomes: { 12: SELECTION.AWAY_OVER, 13: SELECTION.AWAY_UNDER },
   },
 
@@ -89,36 +119,75 @@ export const MARKET_MAP = Object.freeze({
   // are named explicitly.
   548: {
     market: MARKET.GOAL_RANGE,
-    outcomes: { 1736: SELECTION.GOALS_2_4 },
+    outcomes: {
+      1731: SELECTION.GOALS_1_3,
+      1732: SELECTION.GOALS_1_4,
+      1735: SELECTION.GOALS_2_3,
+      1736: SELECTION.GOALS_2_4,
+      1737: SELECTION.GOALS_2_5,
+      1739: SELECTION.GOALS_3_4,
+      1740: SELECTION.GOALS_3_5,
+      1741: SELECTION.GOALS_3_6,
+    },
   },
+  16: { market: MARKET.HANDICAP, line: 'hcp', outcomes: HANDICAP_OUTCOMES },
 
-  // "Home/Away To Win Either Half" are two separate yes/no markets. Only the
-  // Yes side is ours: a No is not one of our selections, and reading it as the
-  // other team's Yes would be wrong -- both teams can fail to win a half.
-  50: { market: MARKET.WIN_EITHER_HALF, outcomes: { 74: SELECTION.HOME } },
-  51: { market: MARKET.WIN_EITHER_HALF, outcomes: { 74: SELECTION.AWAY } },
+  // One team's No is never the other team's Yes: both can fail to win a half.
+  50: { market: MARKET.WIN_EITHER_HALF, outcomes: HOME_YES_NO_OUTCOMES },
+  51: { market: MARKET.WIN_EITHER_HALF, outcomes: AWAY_YES_NO_OUTCOMES },
+  48: { market: MARKET.WIN_BOTH_HALVES, outcomes: HOME_YES_NO_OUTCOMES },
+  49: { market: MARKET.WIN_BOTH_HALVES, outcomes: AWAY_YES_NO_OUTCOMES },
+  56: { market: MARKET.SCORE_BOTH_HALVES, outcomes: HOME_YES_NO_OUTCOMES },
+  57: { market: MARKET.SCORE_BOTH_HALVES, outcomes: AWAY_YES_NO_OUTCOMES },
+  47: {
+    market: MARKET.HALF_TIME_FULL_TIME,
+    outcomes: {
+      418: SELECTION.HOME_HOME,
+      420: SELECTION.HOME_DRAW,
+      422: SELECTION.HOME_AWAY,
+      424: SELECTION.DRAW_HOME,
+      426: SELECTION.DRAW_DRAW,
+      428: SELECTION.DRAW_AWAY,
+      430: SELECTION.AWAY_HOME,
+      432: SELECTION.AWAY_DRAW,
+      434: SELECTION.AWAY_AWAY,
+    },
+  },
 
   // -- First half --------------------------------------------------
   60: { market: MARKET.FIRST_HALF_RESULT, outcomes: RESULT_OUTCOMES },
-  68: { market: MARKET.FIRST_HALF_OVER_UNDER, lined: true, outcomes: TOTALS_OUTCOMES },
+  68: { market: MARKET.FIRST_HALF_OVER_UNDER, line: 'total', outcomes: TOTALS_OUTCOMES },
   69: {
     market: MARKET.FIRST_HALF_TEAM_TOTAL,
-    lined: true,
+    line: 'total',
     outcomes: { 12: SELECTION.HOME_OVER, 13: SELECTION.HOME_UNDER },
   },
   70: {
     market: MARKET.FIRST_HALF_TEAM_TOTAL,
-    lined: true,
+    line: 'total',
+    outcomes: { 12: SELECTION.AWAY_OVER, 13: SELECTION.AWAY_UNDER },
+  },
+
+  // -- Second half -------------------------------------------------
+  83: { market: MARKET.SECOND_HALF_RESULT, outcomes: RESULT_OUTCOMES },
+  90: { market: MARKET.SECOND_HALF_OVER_UNDER, line: 'total', outcomes: TOTALS_OUTCOMES },
+  91: {
+    market: MARKET.SECOND_HALF_TEAM_TOTAL,
+    line: 'total',
+    outcomes: { 12: SELECTION.HOME_OVER, 13: SELECTION.HOME_UNDER },
+  },
+  92: {
+    market: MARKET.SECOND_HALF_TEAM_TOTAL,
+    line: 'total',
     outcomes: { 12: SELECTION.AWAY_OVER, 13: SELECTION.AWAY_UNDER },
   },
 
   // -- Corners -----------------------------------------------------
-  166: { market: MARKET.CORNERS_OVER_UNDER, lined: true, outcomes: TOTALS_OUTCOMES },
+  165: { market: MARKET.CORNER_HANDICAP, line: 'hcp', outcomes: HANDICAP_OUTCOMES },
+  166: { market: MARKET.CORNERS_OVER_UNDER, line: 'total', outcomes: TOTALS_OUTCOMES },
 
   // "Corners - 1X2" is a three-way: level corners pay the draw rather than
-  // voiding. The draw is carried for the same reason match_result's is -- it
-  // is never predicted, but a complete set of prices is what lets the book's
-  // margin be removed from the two sides that are.
+  // voiding.
   162: { market: MARKET.MOST_CORNERS, outcomes: RESULT_OUTCOMES },
 
   // Team corners are SportyBet's own markets, not Sportradar's: they sit in a
@@ -128,12 +197,12 @@ export const MARKET_MAP = Object.freeze({
   // falls through unrecognised.
   900300: {
     market: MARKET.TEAM_TOTAL_CORNERS,
-    lined: true,
+    line: 'total',
     outcomes: { 30: SELECTION.HOME_OVER, 31: SELECTION.HOME_UNDER },
   },
   900301: {
     market: MARKET.TEAM_TOTAL_CORNERS,
-    lined: true,
+    line: 'total',
     outcomes: { 30: SELECTION.AWAY_OVER, 31: SELECTION.AWAY_UNDER },
   },
 });
@@ -179,7 +248,7 @@ export function isMarketOpen(market) {
  * Map one SportyBet market object to zero or more quotes.
  *
  * Returns [] for every market we do not price, which is the overwhelming
- * majority: a Premier League event carries 700+ markets and we want 14 ids.
+ * majority: a Premier League event carries 700+ markets.
  */
 export function mapMarket(market) {
   if (!market || !isMarketOpen(market)) return [];
@@ -187,15 +256,13 @@ export function mapMarket(market) {
   const definition = MARKET_MAP[String(market.id)];
   if (!definition) return [];
 
-  const specifier = parseSpecifier(market.specifier);
-  let line = null;
+  let marketLine = null;
 
-  if (definition.lined) {
-    // A lined market with no `total=` is a different market wearing the same
-    // id (e.g. a corner handicap): drop it rather than guess a line.
-    if (specifier.total === undefined) return [];
-    line = Number.parseFloat(specifier.total);
-    if (!Number.isFinite(line)) return [];
+  if (definition.line) {
+    // A lined market without its specifier is a different market wearing the
+    // same id: drop it rather than guess a line.
+    marketLine = Number.parseFloat(parseSpecifier(market.specifier)[definition.line]);
+    if (!Number.isFinite(marketLine)) return [];
   }
 
   const quotes = [];
@@ -207,6 +274,11 @@ export function mapMarket(market) {
 
     const price = parsePrice(outcome.odds);
     if (price === null) continue;
+
+    // `hcp` is the home side's handicap; the away side holds its opposite.
+    const line = definition.line === 'hcp' && selection === SELECTION.AWAY
+      ? 0 - marketLine
+      : marketLine;
 
     quotes.push({
       market: definition.market,
